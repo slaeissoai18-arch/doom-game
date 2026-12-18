@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>DOOM Safari</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080808;color:white;font-family:monospace;overflow:hidden;touch-action:none}
+canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated}
+#hud{position:fixed;top:10px;left:0;width:100%;display:flex;justify-content:space-around;color:#ffdf75;font-weight:bold;pointer-events:none}
+#controls{position:fixed;bottom:20px;width:100%;display:flex;justify-content:space-between;padding:10px;align-items:end}
+.pad{display:grid;grid-template-columns:55px 55px 55px;gap:5px}
+button{background:#333;color:white;border:1px solid #aaa;border-radius:10px;font:bold 20px monospace;touch-action:none}
+.pad button{height:55px}
+.up{grid-column:2}.left{grid-column:1}.down{grid-column:2}.right{grid-column:3}
+#fire{width:75px;height:75px;border-radius:50%;background:#a21d1d;font-size:14px}
+#start{position:fixed;inset:0;background:#090909ed;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+#start h1{font-size:65px;color:#d22;text-shadow:4px 4px #500}
+#go{padding:16px 25px;background:#a21d1d;font-size:18px}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="hud">
+<span>HEALTH 100</span>
+<span id="fps">FPS 60</span>
+<span>AMMO ∞</span>
+</div>
+
+<div id="controls">
+<div class="pad">
+<button class="up" data-key="forward">▲</button>
+<button class="left" data-key="turnL">◀</button>
+<button class="down" data-key="back">▼</button>
+<button class="right" data-key="turnR">▶</button>
+</div>
+<button id="fire">FIRE</button>
+</div>
+
+<div id="start">
+<div>
+<h1>DOOM</h1>
+<h2>SAFARI EDITION</h2>
+<p>FPS retrô para iPhone</p>
+<button id="go">INICIAR JOGO</button>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const W=320,H=200;
+canvas.width=W;canvas.height=H;
+
+const map=[
+"1111111111111111",
+"1000000000000001",
+"1011100010111001",
+"1000100000100001",
+"1000101110101101",
+"1000001000000001",
+"1011001001100101",
+"1000000000000001",
+"1111111111111111"
+];
+
+let px=2.5,py=2.5,angle=0;
+let playing=false,last=0,frames=0,acc=0,shot=0;
+const keys={forward:false,back:false,turnL:false,turnR:false};
+
+function wall(x,y){
+return map[Math.floor(y)]?.[Math.floor(x)]!=="0";
+}
+
+function render(){
+let sky=ctx.createLinearGradient(0,0,0,100);
+sky.addColorStop(0,"#101521");
+sky.addColorStop(1,"#51413a");
+ctx.fillStyle=sky;
+ctx.fillRect(0,0,W,100);
+
+let floor=ctx.createLinearGradient(0,100,0,H);
+floor.addColorStop(0,"#39302b");
+floor.addColorStop(1,"#100e0d");
+ctx.fillStyle=floor;
+ctx.fillRect(0,100,W,100);
+
+for(let x=0;x<W;x++){
+let ray=angle+(x/W-.5)*Math.PI/2.6;
+let dx=Math.cos(ray),dy=Math.sin(ray);
+let d=0,sx=0,sy=0,hit=false;
+
+while(d<18&&!hit){
+d+=.025;
+sx=px+dx*d;
+sy=py+dy*d;
+if(wall(sx,sy))hit=true;
+}
+
+let corrected=d*Math.cos(ray-angle);
+let height=Math.min(H,Math.floor(H/(corrected+.0001)));
+let y=(H-height)/2;
+let shade=Math.max(25,190-corrected*18);
+ctx.fillStyle=`rgb(${shade},${shade*.72},${shade*.55})`;
+ctx.fillRect(x,y,1,height);
+}
+
+ctx.strokeStyle="white";
+ctx.beginPath();
+ctx.moveTo(157,100);ctx.lineTo(163,100);
+ctx.moveTo(160,97);ctx.lineTo(160,103);
+ctx.stroke();
+
+ctx.fillStyle="#24272b";
+ctx.fillRect(137,169,46,31);
+ctx.fillStyle="#555";
+ctx.fillRect(151,157,18,34);
+
+if(shot>0){
+ctx.fillStyle="rgba(255,210,90,.6)";
+ctx.beginPath();
+ctx.arc(160,100,shot*9,0,Math.PI*2);
+ctx.fill();
+shot=Math.max(0,shot-.12);
+}
+}
+
+function loop(t){
+if(!playing)return;
+if(!last)last=t;
+let dt=Math.min((t-last)/1000,.05);
+last=t;
+
+acc+=dt;frames++;
+if(acc>=1){
+document.getElementById("fps").textContent=
+"FPS "+Math.min(60,Math.round(frames/acc));
+acc=0;frames=0;
+}
+
+let step=2.25*Math.min(dt,1/60);
+angle+=((keys.turnR?1:0)-(keys.turnL?1:0))*2.25*Math.min(dt,1/60);
+
+let dir=(keys.forward?1:0)-(keys.back?1:0);
+let nx=px+Math.cos(angle)*dir*step;
+let ny=py+Math.sin(angle)*dir*step;
+
+if(!wall(nx,py))px=nx;
+if(!wall(px,ny))py=ny;
+
+render();
+requestAnimationFrame(loop);
+}
+
+document.getElementById("go").onclick=()=>{
+document.getElementById("start").style.display="none";
+playing=true;last=0;
+requestAnimationFrame(loop);
+};
+
+document.querySelectorAll("[data-key]").forEach(b=>{
+let k=b.dataset.key;
+b.addEventListener("pointerdown",e=>{
+e.preventDefault();keys[k]=true;
+});
+function stop(){keys[k]=false;}
+b.addEventListener("pointerup",stop);
+b.addEventListener("pointercancel",stop);
+b.addEventListener("pointerleave",stop);
+});
+
+document.getElementById("fire").addEventListener("pointerdown",e=>{
+e.preventDefault();shot=1;
+});
+</script>
+</body>
+</html>
